@@ -12,20 +12,34 @@ on:
           - "major"
           - "minor"
           - "patch"
+      finalize_tag:
+        description: "Finalize an existing release without rebuilding (optional, e.g. app-v0.2.19)"
+        required: false
+        default: ""
+        type: string
+concurrency:
+  group: miratopia-publish
+  cancel-in-progress: false
+
 jobs:
   prepare:
+    if: ${{ inputs.finalize_tag == '' }}
     name: Prepare version
     runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
       new_version: ${{ steps.bump.outputs.new_version }}
+      revision: ${{ steps.commit.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: true
           fetch-depth: 0
+      - name: Test updater manifest generation
+        run: python3 -m unittest discover -s scripts -p test_generate_updater.py
+
       - name: Show bumped versions
         run: |
           echo 'package.json version:'
@@ -49,12 +63,14 @@ jobs:
           echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
 
       - name: Commit version bump
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json
           git commit -m "chore(release): bump version to ${{ steps.bump.outputs.new_version }}" || echo "No changes to commit"
           git push
+          echo "revision=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
   publish-tauri:
     permissions:
@@ -82,11 +98,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.prepare.outputs.revision }}
           fetch-depth: 0
-
-      - name: Pull latest changes (version bump)
-        run: git pull origin ${{ github.ref_name }}
 
       - name: install dependencies (ubuntu only)
         if: matrix.platform == 'ubuntu-22.04'
@@ -155,6 +168,38 @@ jobs:
           tagName: app-v${{ needs.prepare.outputs.new_version }}
           releaseName: "App v${{ needs.prepare.outputs.new_version }}"
           releaseBody: "See the assets to download this version and install."
-          releaseDraft: false
+          releaseCommitish: ${{ needs.prepare.outputs.revision }}
+          releaseDraft: true
+          includeUpdaterJson: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  finalize:
+    name: Publish complete release
+    if: ${{ always() && (needs.publish-tauri.result == 'success' || inputs.finalize_tag != '') }}
+    needs: [prepare, publish-tauri]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.finalize_tag || format('app-v{0}', needs.prepare.outputs.new_version) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.revision || github.sha }}
+
+      - name: Test updater manifest generation
+        run: python3 -m unittest discover -s scripts -p test_generate_updater.py
+
+      # Only this job writes latest.json, after every platform has uploaded.
+      - name: Generate and publish the complete updater manifest
+        run: |
+          [[ "$RELEASE_TAG" =~ ^app-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          mkdir -p release-assets
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" > release-assets/release.json
+          gh release download "$RELEASE_TAG" --pattern '*.sig' --dir release-assets
+          python3 scripts/generate-updater.py --release release-assets/release.json --signatures release-assets --output release-assets/latest.json
+          gh release upload "$RELEASE_TAG" release-assets/latest.json --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest

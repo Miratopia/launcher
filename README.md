@@ -29,3 +29,10 @@ bun run tauri dev
 Sur Bazzite, exécuter `~/.local/bin/ai-check bun run typecheck`.
 Le contexte de types utilisé est `.nuxt/tsconfig.app.json`, généré par Nuxt ;
 ne pas utiliser directement le cache de compilation sous `node_modules/.cache/nuxt`.
+
+## Publication
+
+Le workflow `publish` construit les plateformes en parallèle, puis publie le
+manifeste de mise à jour une seule fois lorsque tous les fichiers sont prêts.
+Le paramètre optionnel `finalize_tag` (par exemple `app-v0.2.19`) permet de
+reprendre cette dernière étape sans recompiler ni changer le numéro de version.
