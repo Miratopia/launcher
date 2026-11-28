@@ -4,6 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+html, body, #__nuxt {
+  @apply h-full;
+}
+
 body {
   @apply text-gray-100;
   background-color: #070b14;

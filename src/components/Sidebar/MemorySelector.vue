@@ -30,7 +30,7 @@ async function onBlur() {
 </script>
 
 <template>
-  <div class="p-4 border-t border-white/5">
+  <div class="shrink-0 p-4 border-t border-white/5">
     <div class="flex items-center gap-3 bg-white/5 rounded-xl p-3 border border-white/5">
       <Cpu :size="16" class="text-amber-400/50" />
       <span class="text-xs text-white/40">RAM</span>

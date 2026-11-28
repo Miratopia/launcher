@@ -2807,7 +2807,7 @@ dependencies = [
 [[package]]
 name = "lighty-auth"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2824,7 +2824,7 @@ dependencies = [
 [[package]]
 name = "lighty-core"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "async-compression",
  "async_zip",
@@ -2851,7 +2851,7 @@ dependencies = [
 [[package]]
 name = "lighty-event"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "once_cell",
  "serde",
@@ -2862,7 +2862,7 @@ dependencies = [
 [[package]]
 name = "lighty-java"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "lighty-core",
  "lighty-event",
@@ -2876,7 +2876,7 @@ dependencies = [
 [[package]]
 name = "lighty-launch"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "async-trait",
  "async_zip",
@@ -2909,7 +2909,7 @@ dependencies = [
 [[package]]
 name = "lighty-launcher"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "lighty-auth",
  "lighty-core",
@@ -2927,7 +2927,7 @@ dependencies = [
 [[package]]
 name = "lighty-loaders"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "async-trait",
  "async_zip",
@@ -2949,7 +2949,7 @@ dependencies = [
 [[package]]
 name = "lighty-version"
 version = "0.8.6"
-source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#58ae00b1961c18dab0da9c841822f462fef1d3dd"
+source = "git+https://github.com/tacxou/LightyLauncherLib.git?branch=pr-fix-neoforge-loader#32d771640cb2bc381358436f32521aa424f1a15f"
 dependencies = [
  "async-trait",
  "directories",
@@ -3122,7 +3122,7 @@ dependencies = [
 
 [[package]]
 name = "miratopia_launcher"
-version = "0.2.17"
+version = "0.2.18"
 dependencies = [
  "anyhow",
  "chrono",

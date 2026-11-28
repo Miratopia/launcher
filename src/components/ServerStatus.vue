@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, useTemplateRef } from 'vue'
 import { useLauncherStore } from '~/stores/launcherStore'
 import { splashPhrases } from '~/data/splashPhrases'
 
@@ -8,7 +7,7 @@ const videoRef = useTemplateRef<HTMLVideoElement>('bg-video')
 
 function randomSplash(exclude?: string): string {
   const pool = exclude ? splashPhrases.filter(p => p !== exclude) : splashPhrases
-  return pool[Math.floor(Math.random() * pool.length)]
+  return pool[Math.floor(Math.random() * pool.length)] ?? exclude ?? 'Bienvenue sur Miratopia !'
 }
 
 const currentSplash = ref(randomSplash())
@@ -25,35 +24,102 @@ const playlist = [
 ]
 
 let currentIndex = 0
+let generation = 0
+let disposed = false
+let objectUrl: string | null = null
+let loadingController: AbortController | null = null
+const failedVideos = new Set<number>()
 
-function playNext() {
-  const video = videoRef.value
-  if (!video) return
-  video.src = playlist[currentIndex]
-  video.load()
-  video.play().catch(() => {})
+function nextVideo(): void {
+  for (let offset = 1; offset <= playlist.length; offset++) {
+    const index = (currentIndex + offset) % playlist.length
+    if (!failedVideos.has(index)) {
+      currentIndex = index
+      void playCurrentVideo()
+      return
+    }
+  }
 }
 
-onMounted(() => {
+function failCurrentVideo(message: string): void {
+  if (disposed || failedVideos.has(currentIndex)) return
+  console.warn(`Impossible de lire le fond vidéo ${playlist[currentIndex]} : ${message}`)
+  failedVideos.add(currentIndex)
+  nextVideo()
+}
+
+function onVideoError(): void {
+  const error = videoRef.value?.error
+  if (error) failCurrentVideo(error.message || `Erreur média ${error.code}`)
+}
+
+async function playCurrentVideo(): Promise<void> {
   const video = videoRef.value
-  if (!video) return
+  if (!video || disposed) return
+  const request = ++generation
+  loadingController?.abort()
+  const controller = new AbortController()
+  loadingController = controller
+  let nextObjectUrl: string | null = null
 
-  video.addEventListener('ended', () => {
-    currentIndex = (currentIndex + 1) % playlist.length
-    playNext()
-  })
+  try {
+    let source = playlist[currentIndex]!
+    // WebKitGTK sait récupérer les assets Tauri, mais son pipeline média ne lit
+    // pas le schéma tauri://. Le Blob conserve le MP4 sans changer les codecs.
+    // WebView2 (Windows, https://tauri.localhost) garde le chargement direct.
+    if (window.location.protocol === 'tauri:') {
+      const response = await fetch(source, { signal: controller.signal })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      nextObjectUrl = URL.createObjectURL(await response.blob())
+      source = nextObjectUrl
+    }
+    if (disposed || request !== generation) {
+      if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl)
+      return
+    }
 
-  playNext()
+    const previousObjectUrl = objectUrl
+    objectUrl = nextObjectUrl
+    video.muted = true
+    video.defaultMuted = true
+    video.src = source
+    video.load()
+    if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl)
+    await video.play()
+  } catch (error) {
+    if (disposed || request !== generation || controller.signal.aborted) return
+    failCurrentVideo(error instanceof Error ? error.message : String(error))
+  }
+}
+
+onMounted(() => { void playCurrentVideo() })
+
+onBeforeUnmount(() => {
+  disposed = true
+  generation++
+  loadingController?.abort()
+  const video = videoRef.value
+  if (video) {
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+  }
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
 })
 </script>
 
 <template>
-  <div class="relative flex-1 flex items-center justify-center overflow-hidden">
+  <div class="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden">
     <video
       ref="bg-video"
       muted
       playsinline
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 min-w-full min-h-full w-auto h-auto scale-125"
+      autoplay
+      preload="auto"
+      aria-hidden="true"
+      class="absolute inset-0 w-full h-full object-cover scale-125"
+      @ended="nextVideo"
+      @error="onVideoError"
     />
 
     <div class="absolute inset-0 bg-black/60" />

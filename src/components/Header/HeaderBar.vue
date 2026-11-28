@@ -10,7 +10,7 @@ const accountMenuRef = ref<{ close: () => void } | null>(null)
 </script>
 
 <template>
-  <div class="flex items-center justify-end gap-2 p-4">
+  <div class="shrink-0 flex items-center justify-end gap-2 p-4">
     <HeaderHelpMenu ref="helpMenuRef" />
 
     <button class="btn-icon-default" @click="store.openSettings()">

@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import consola from 'consola'
+import { consola } from 'consola'
 
 export function useLauncherMaintenanceCommand() {
   async function clearCache(): Promise<void> {

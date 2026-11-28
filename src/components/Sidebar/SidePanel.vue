@@ -6,8 +6,8 @@ const store = useLauncherStore()
 </script>
 
 <template>
-  <div class="w-80 surface-panel flex flex-col">
-    <div class="p-5 flex-1 overflow-auto">
+  <div class="w-80 shrink-0 min-h-0 surface-panel flex flex-col">
+    <div class="p-5 flex-1 min-h-0 overflow-y-auto">
       <!-- Annonces -->
       <div class="flex items-center justify-between mb-4">
         <h2 class="section-label">Annonces</h2>

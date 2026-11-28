@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { LaunchStatus, LaunchStatusPayload } from '~/types/lighty-events'
+import { LaunchStatus, type LaunchStatusPayload } from '~/types/lighty-events'
 
 export const useLaunchStore = defineStore('launch', {
   state: () => ({
@@ -16,6 +16,10 @@ export const useLaunchStore = defineStore('launch', {
   },
 
   actions: {
+    clear(): void {
+      this.currentStatus.clear()
+    },
+
     updateStatus(payload: LaunchStatusPayload): void {
       this.currentStatus.set(payload.instance_name, payload)
     },

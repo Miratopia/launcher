@@ -1,6 +1,7 @@
 use tauri::ipc::Invoke;
 
 pub mod accounts;
+mod launch_control;
 pub mod logs;
 pub mod modpacks;
 pub mod settings;
@@ -13,6 +14,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         modpacks::list_modpacks,
         modpacks::start_modpack,
         modpacks::stop_modpack,
+        modpacks::cancel_modpack,
         modpacks::open_modpacks_folder,
         modpacks::delete_all_modpacks,
         accounts::display_account,

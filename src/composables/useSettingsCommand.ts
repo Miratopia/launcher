@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
-import { GetSettingsRequest, JavaDistribution, JavaDistributionListItem, Settings, UpdateSettingsRequest } from '~/types/settings'
-import consola from 'consola'
+import { type GetSettingsRequest, JavaDistribution, type JavaDistributionListItem, type Settings, type UpdateSettingsRequest } from '~/types/settings'
+import { consola } from 'consola'
 
 /**
  * Interface définissant les fonctions disponibles pour interagir avec les commandes Tauri liées aux paramètres d'un modpack.

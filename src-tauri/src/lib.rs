@@ -32,12 +32,16 @@ pub fn run(_app_state: AppState) -> anyhow::Result<()> {
     }
 
     /* Remove native windows decoration to use a custom title bar */
+    let window_state_flags = tauri_plugin_window_state::StateFlags::all()
+        & !tauri_plugin_window_state::StateFlags::DECORATIONS;
+    // GTK/Wayland ne restaure pas la même taille que celle mesurée avec une
+    // fenêtre sans décorations : les marges CSD sont retirées à chaque ouverture.
+    // Garder la taille de base évite ce rétrécissement cumulatif sous Linux.
+    #[cfg(target_os = "linux")]
+    let window_state_flags = window_state_flags & !tauri_plugin_window_state::StateFlags::SIZE;
     builder = builder.plugin(
         tauri_plugin_window_state::Builder::new()
-            .with_state_flags(
-                tauri_plugin_window_state::StateFlags::all()
-                    & !tauri_plugin_window_state::StateFlags::DECORATIONS,
-            )
+            .with_state_flags(window_state_flags)
             .build(),
     );
     builder = builder.plugin(tauri_plugin_store::Builder::default().build());

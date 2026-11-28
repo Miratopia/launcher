@@ -11,9 +11,9 @@ export function useModpacksCommand() {
     return []
   }
 
-  async function startModpack(modpackName: string) {
+  async function startModpack(modpackName: string): Promise<string> {
     try {
-      await invoke('start_modpack', {
+      return await invoke<string>('start_modpack', {
         modpackName,
       })
     } catch (error) {
@@ -22,7 +22,11 @@ export function useModpacksCommand() {
     }
   }
 
-  async function stopModpack(instanceId: string) {
+  async function cancelModpack(instanceId: string): Promise<void> {
+    await invoke<void>('cancel_modpack', { instanceId })
+  }
+
+  async function stopModpack(instanceId: string): Promise<void> {
     try {
       await invoke('stop_modpack', { instanceId })
     } catch (error) {
@@ -53,6 +57,7 @@ export function useModpacksCommand() {
     listModpacks,
     startModpack,
     stopModpack,
+    cancelModpack,
     openModpacksFolder,
     openLauncherFolder,
   }

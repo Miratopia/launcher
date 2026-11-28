@@ -5,8 +5,8 @@ import { useDownloadStore } from '~/stores/downloadStore'
 import { useLaunchStore } from '~/stores/launchStore'
 import { useLauncherStore } from '~/stores/launcherStore'
 import { useErrorStore } from '~/stores/errorStore'
-import { ConsoleLinePayload, DownloadProgressPayload, ErrorPayload, LaunchStatus, LaunchStatusPayload, LightyEvent, StdStream } from '~/types/lighty-events'
-import consola from 'consola'
+import { type ConsoleLinePayload, type DownloadProgressPayload, type ErrorPayload, LaunchStatus, type LaunchStatusPayload, LightyEvent, StdStream } from '~/types/lighty-events'
+import { consola } from 'consola'
 
 function nowSecs(): number {
   return Math.floor(Date.now() / 1000)
@@ -31,7 +31,7 @@ export function useLightyEvents() {
       const unlistenDownload = await listen<DownloadProgressPayload>(
         LightyEvent.DownloadProgress,
         (event) => {
-          downloadStore.updateProgress(event.payload)
+          if (launcherStore.launching) downloadStore.updateProgress(event.payload)
 
           const p = event.payload
           if (p.percentage !== lastDownloadPercentage) {
@@ -48,7 +48,7 @@ export function useLightyEvents() {
         LightyEvent.LaunchStatus,
         (event) => {
           consola.info('Launch status event received:', event.payload);
-          launchStore.updateStatus(event.payload)
+          if (launcherStore.launching) launchStore.updateStatus(event.payload)
 
           const p = event.payload
           consoleStore.addLog(toLogEntry(
@@ -57,12 +57,8 @@ export function useLightyEvents() {
             p.pid,
           ))
 
-          if (p.status === LaunchStatus.Running) {
-            downloadStore.complete(p.instance_name)
-          }
-
-          if (p.status === LaunchStatus.Exited || p.status === LaunchStatus.Failed) {
-            launcherStore.launching = false
+          if ([LaunchStatus.Running, LaunchStatus.Launched, LaunchStatus.Exited, LaunchStatus.Failed].includes(p.status)) {
+            downloadStore.clear()
           }
         }
       )

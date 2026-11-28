@@ -1,13 +1,12 @@
-import { defineStore } from 'pinia'
 import { useModpacksCommand } from '~/composables/useModpacksCommand'
 import { useSettingsCommand } from '~/composables/useSettingsCommand'
-import { useAccountsStore } from './accountsStore'
-import { useLaunchStore } from './launchStore'
-import { useDownloadStore } from './downloadStore'
+import { useAccountsStore } from '~/stores/accountsStore'
+import { useLaunchStore } from '~/stores/launchStore'
+import { useDownloadStore } from '~/stores/downloadStore'
 import { LaunchStatus } from '~/types/lighty-events'
 import type { Settings } from '~/types/settings'
 import type { ModpackInfo } from '~/types/modpack'
-import consola from 'consola'
+import { consola } from 'consola'
 
 /** Mo → Go avec une décimale (évite Math.round(8.5) === 9 et conserve les entrées type 8,5 Go). */
 function memoryMbToDisplayGb(mb: number): number {
@@ -41,6 +40,9 @@ export const useLauncherStore = defineStore('launcher', {
     memory: 8,
     memoryInput: '8',
     launching: false,
+    cancelling: false,
+    launchError: null as string | null,
+    launchMessage: '',
     selectedPack: '',
     showSettings: false,
     settingsTab: 'launcher' as string,
@@ -94,7 +96,7 @@ export const useLauncherStore = defineStore('launcher', {
       const launchStore = useLaunchStore()
       const downloadStore = useDownloadStore()
 
-      if (this.launching) return true
+      if (this.launching || this.cancelling) return true
       if (!this.selectedPack) return false
 
       const packProgress = downloadStore.getStatusByInstance(this.selectedPack)
@@ -259,7 +261,7 @@ export const useLauncherStore = defineStore('launcher', {
           }))
           if (!this.selectedPack || !this.modpacks.find((p) => p.id === this.selectedPack)) {
             const defaultPack = this.modpacks.find((p) => p.info?.default)
-            this.selectedPack = (defaultPack ?? this.modpacks[0]).id
+            this.selectedPack = (defaultPack ?? this.modpacks[0])?.id ?? ''
           }
           await this.ensureAllOptionalFilesInitialized()
         } else {
@@ -340,8 +342,8 @@ export const useLauncherStore = defineStore('launcher', {
       }
     },
 
-    async launchGame() {
-      if (!this.selectedPack) return
+    async launchGame(): Promise<void> {
+      if (!this.selectedPack || this.isGameActive) return
 
       if (this.loadedModpackSettingsId !== this.selectedPack || !this.modpackSettings) {
         await this.loadModpackSettings(this.selectedPack)
@@ -358,13 +360,44 @@ export const useLauncherStore = defineStore('launcher', {
         return
       }
 
+      await this.startModpack(this.selectedPack)
+    },
+
+    async startModpack(modpackId: string): Promise<void> {
+      if (this.launching || this.cancelling) return
       const { startModpack } = useModpacksCommand()
+      const downloads = useDownloadStore()
+      const launches = useLaunchStore()
+      downloads.clear()
+      launches.clear()
+      this.launching = true
+      this.launchError = null
+      this.launchMessage = ''
       try {
-        this.launching = true
-        await startModpack(this.selectedPack)
+        this.launchMessage = await startModpack(modpackId)
       } catch (error) {
+        this.launchError = String(error)
         consola.error('Failed to launch game:', error)
+      } finally {
+        // La commande ne se termine qu'après l'arrêt réel et le nettoyage backend.
         this.launching = false
+        downloads.clear()
+        launches.clear()
+      }
+    },
+
+    async cancelLaunch(): Promise<void> {
+      if (!this.launching || this.cancelling) return
+      const { cancelModpack } = useModpacksCommand()
+      this.cancelling = true
+      this.launchError = null
+      try {
+        await cancelModpack(this.selectedPack)
+      } catch (error) {
+        this.launchError = String(error)
+        consola.error('Failed to cancel launch:', error)
+      } finally {
+        this.cancelling = false
       }
     },
 

@@ -117,9 +117,10 @@ function runFakeLoading(): Promise<void> {
   return new Promise((resolve) => {
     let currentStage = 0
     const interval = setInterval(() => {
-      if (currentStage < stages.length) {
-        progress.value = stages[currentStage].progress
-        status.value = stages[currentStage].status
+      const stage = stages[currentStage]
+      if (stage) {
+        progress.value = stage.progress
+        status.value = stage.status
         currentStage++
       }
       else {

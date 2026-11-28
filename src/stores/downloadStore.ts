@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { DownloadProgressPayload } from '~/types/lighty-events'
+import type { DownloadProgressPayload } from '~/types/lighty-events'
 
 export const useDownloadStore = defineStore('download', {
   state: () => ({
@@ -13,6 +13,10 @@ export const useDownloadStore = defineStore('download', {
   },
 
   actions: {
+    clear(): void {
+      this.currentStatus.clear()
+    },
+
     updateProgress(payload: DownloadProgressPayload): void {
       console.log('Updating download progress with payload:', payload)
       this.currentStatus.set(payload.instance_name, payload)

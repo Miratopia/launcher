@@ -2,12 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { Puzzle, List, X, Loader2, Play, Save, Search } from 'lucide-vue-next'
 import { useLauncherStore } from '~/stores/launcherStore'
-import { useModpacksCommand } from '~/composables/useModpacksCommand'
 import type { FileModpackInfo } from '~/types/modpack'
-import consola from 'consola'
+import { consola } from 'consola'
 
 const store = useLauncherStore()
-const { startModpack } = useModpacksCommand()
 
 const dialog = computed(() => store.optionalModsDialog)
 const show = computed(() => dialog.value.show)
@@ -133,14 +131,8 @@ async function onLater() {
   }
 }
 
-async function launch() {
-  try {
-    store.launching = true
-    await startModpack(modpackId.value)
-  } catch (error) {
-    consola.error('Failed to launch game:', error)
-    store.launching = false
-  }
+async function launch(): Promise<void> {
+  await store.startModpack(modpackId.value)
 }
 </script>
 

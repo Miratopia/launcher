@@ -2,15 +2,14 @@ use crate::commands::accounts::{display_account, display_active_account, get_act
 use crate::commands::settings::get_modpack_settings;
 use crate::utils::vault::VaultState;
 use lighty_launcher::loaders::Mods;
-use lighty_launcher::prelude::InstanceControl;
 use lighty_launcher::prelude::*;
 use lighty_launcher::Loader;
-use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::Mutex;
-use tauri::State;
+use tauri::{Emitter, State};
+use super::launch_control::{relay_launch_events, LaunchRequest, LAUNCHES};
+use crate::types::{LaunchStatus, LaunchStatusPayload};
 
 #[cfg(target_os = "windows")]
 const FOLDER_OPENER: &str = "explorer";
@@ -18,9 +17,6 @@ const FOLDER_OPENER: &str = "explorer";
 const FOLDER_OPENER: &str = "open";
 #[cfg(target_os = "linux")]
 const FOLDER_OPENER: &str = "xdg-open";
-
-static MC_INSTANCE: Lazy<Mutex<Option<VersionBuilder<'static, Loader>>>> =
-    Lazy::new(|| Mutex::new(None));
 
 fn extract_sha1_mismatch_path(error: &str) -> Option<String> {
     const MARKER: &str = "SHA1 mismatch for downloaded file: ";
@@ -358,46 +354,68 @@ pub async fn start_modpack(
     event_bus: State<'_, EventBus>,
     modpack_name: String,
 ) -> Result<String, String> {
-    let (instance_exit_tx, instance_exit_rx) = tokio::sync::oneshot::channel::<Option<i32>>();
+    let session = LAUNCHES.begin(&modpack_name)?;
+    let launch_bus = EventBus::new(1000);
+    let events = launch_bus.subscribe();
+    let shared_bus = event_bus.inner().clone();
+    let (stop_relay, relay_stopped) = tokio::sync::oneshot::channel();
+    let relay = tokio::spawn(relay_launch_events(events, shared_bus, relay_stopped));
 
-    let mut receiver = event_bus.subscribe();
-    let mut instance_exit_tx = Some(instance_exit_tx);
-
-    tokio::spawn(async move {
-        while let Ok(event) = receiver.next().await {
-            match event {
-                Event::ConsoleOutput(e) => {
-                    let prefix = match e.stream {
-                        ConsoleStream::Stdout => "[GAME]",
-                        ConsoleStream::Stderr => "[ERR]",
-                    };
-                    println!("{} {}", prefix, e.line);
-                }
-                Event::InstanceExited(e) => {
-                    println!("\n⚠ Instance exited with code: {:?}", e.exit_code);
-                    if let Some(tx) = instance_exit_tx.take() {
-                        let _ = tx.send(e.exit_code);
-                    }
-                }
-                _ => {}
-            }
+    let result = {
+        let launch = run_modpack(&app_handle, state, &launch_bus, &modpack_name, &session.request);
+        tokio::pin!(launch);
+        tokio::select! {
+            biased;
+            _ = session.request.cancelled() => None,
+            result = &mut launch => Some(result),
         }
+    }; // La future est détruite ici : les téléchargements/processors sont annulés.
+
+    let result = match result {
+        Some(result) => result,
+        None => session.request.stop_instance(&launch_bus).await
+            .map(|()| "Lancement annulé".to_string()),
+    };
+    let _ = stop_relay.send(());
+    if let Err(error) = relay.await {
+        tracing::warn!(%error, "Le relais des événements de lancement a été interrompu");
+    }
+    let (status, phase) = match &result {
+        Ok(message) => (LaunchStatus::Exited, message.clone()),
+        Err(error) => {
+            tracing::error!(instance = %modpack_name, %error, "Échec du lancement");
+            (LaunchStatus::Failed, error.clone())
+        }
+    };
+    let _ = app_handle.emit("lighty://launch-status", LaunchStatusPayload {
+        status,
+        phase,
+        instance_name: modpack_name,
+        pid: 0,
     });
+    session.finish(result.as_ref().map(|_| ()).map_err(Clone::clone));
+    result
+}
+
+async fn run_modpack(
+    app_handle: &tauri::AppHandle,
+    state: State<'_, VaultState>,
+    event_bus: &EventBus,
+    modpack_name: &str,
+    request: &LaunchRequest,
+) -> Result<String, String> {
+    let mut instance_events = event_bus.subscribe();
     let launcher_dir = AppState::get_project_dirs();
 
-    let settings = get_modpack_settings(&app_handle, &modpack_name);
-    println!(
-        "Loaded settings for modpack '{}': {:?}",
-        modpack_name, settings
-    );
+    let settings = get_modpack_settings(app_handle, modpack_name);
+    tracing::info!(instance = %modpack_name, "Préparation du modpack");
 
     let profile = get_active_account(state.clone())
         .await
         .map_err(|e| format!("Failed to get active account: {}", e))?
         .ok_or_else(|| "No active profile".to_string())?;
 
-    println!("profile: {} (uuid: {})", profile.username, profile.uuid);
-    println!("Authentication completed.");
+    tracing::info!("Authentification du compte terminée");
 
     let modpack_url = format!(
         "https://raw.githubusercontent.com/tacxtv/miratopia-launcher/refs/heads/config/modpacks/{}/modpack.json",
@@ -438,7 +456,7 @@ pub async fn start_modpack(
         }
     };
 
-    println!("Launching game with modpack: {:?}", modpack);
+    tracing::info!(instance = %modpack.id, "Démarrage du modpack");
 
     let normalized_loader_version = normalize_loader_version(
         &loader_type,
@@ -540,19 +558,7 @@ pub async fn start_modpack(
         _ => {}
     }
 
-    // Stocke l'instance dans la variable globale
-    // {
-    //     let mut guard = MC_INSTANCE.lock().unwrap();
-    //     *guard = Some(instance.clone());
-    // }
-
-    // println!(
-    //     "profile: {} (uuid: {}, token: {:?}, refresh: {:?})",
-    //     profile.username,
-    //     profile.uuid,
-    //     profile.access_token,
-    //     profile.refresh_token,
-    // );
+    request.set_instance(&instance)?;
 
     let java_distribution = settings
         .java_distribution
@@ -565,7 +571,7 @@ pub async fn start_modpack(
             &profile,
             java_distribution.clone(),
         )
-        .with_event_bus(&event_bus.inner().clone())
+        .with_event_bus(event_bus)
         .with_jvm_options()
         .set("Xmx", max_memory.to_string() + "M")
         .set("Xms", min_memory.to_string() + "M")
@@ -592,7 +598,7 @@ pub async fn start_modpack(
 
                 instance
                     .launch(&profile, java_distribution)
-                    .with_event_bus(&event_bus.inner().clone())
+                    .with_event_bus(event_bus)
                     .with_jvm_options()
                     .set("Xmx", max_memory.to_string() + "M")
                     .set("Xms", min_memory.to_string() + "M")
@@ -612,35 +618,23 @@ pub async fn start_modpack(
         }
     }
 
-    let _ = instance_exit_rx.await;
-    Ok(format!("Game {} launched successfully", modpack_name))
+    loop {
+        match instance_events.next().await {
+            Ok(Event::InstanceExited(event)) if event.instance_name == modpack_name => break,
+            Ok(_) | Err(lighty_launcher::event::EventReceiveError::Lagged { .. }) => {},
+            Err(error) => return Err(format!("Suivi du jeu interrompu : {error}")),
+        }
+    }
+    Ok("Jeu terminé".to_string())
 }
 
 #[tauri::command]
-pub async fn stop_modpack(
-    _event_bus: State<'_, EventBus>,
-    _instance_id: String,
-) -> Result<String, String> {
-    // On extrait l'instance pour ne pas garder le lock pendant l'await
-    let instance_opt = {
-        let mut guard = MC_INSTANCE.lock().unwrap();
-        guard.take()
-    };
-    if let Some(instance) = instance_opt {
-        if let Some(pid) = instance.get_pid() {
-            println!("Running with PID: {}", pid);
-            instance
-                .close_instance(pid)
-                .await
-                .map_err(|e| format!("Erreur fermeture: {:?}", e))?;
-        }
-        Ok("Instance arrêtée".to_string())
-    } else {
-        Err("Instance non trouvée".to_string())
-    }
+pub async fn cancel_modpack(instance_id: String) -> Result<(), String> {
+    LAUNCHES.cancel(&instance_id).await
 }
 
-// pub fn get_instance(_instance_id: String) -> Result<bool, String> {
-//     let guard = MC_INSTANCE.lock().unwrap();
-//     Ok(guard.is_some())
-// }
+#[tauri::command]
+pub async fn stop_modpack(instance_id: String) -> Result<String, String> {
+    LAUNCHES.cancel(&instance_id).await?;
+    Ok("Instance arrêtée".to_string())
+}

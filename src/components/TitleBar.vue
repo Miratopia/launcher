@@ -41,7 +41,7 @@ onMounted(async () => {
 
 <template>
   <div
-    class="relative z-10 flex items-center justify-between px-4 py-2 backdrop-blur-sm border-b border-white/5"
+    class="relative z-10 shrink-0 flex items-center justify-between px-4 py-2 backdrop-blur-sm border-b border-white/5"
     style="background-color: rgba(0, 0, 0, 0.5)"
     data-tauri-drag-region
   >

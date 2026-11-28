@@ -22,3 +22,10 @@ bun run install-sccache
 
 commencer a dev
 bun run tauri dev
+
+## Vérification des types
+
+`bun run typecheck` régénère les types Nuxt puis vérifie le frontend en mode strict.
+Sur Bazzite, exécuter `~/.local/bin/ai-check bun run typecheck`.
+Le contexte de types utilisé est `.nuxt/tsconfig.app.json`, généré par Nuxt ;
+ne pas utiliser directement le cache de compilation sous `node_modules/.cache/nuxt`.

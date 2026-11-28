@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Play, Square, Eye, LogIn } from 'lucide-vue-next'
+import { Play, Square, Eye, LogIn, X } from 'lucide-vue-next'
 import { useLauncherStore } from '~/stores/launcherStore'
 import { useAccountsStore } from '~/stores/accountsStore'
 import { useDownloadStore } from '~/stores/downloadStore'
 import { useLaunchStore } from '~/stores/launchStore'
-import { useModpacksCommand } from '~/composables/useModpacksCommand'
 import { LaunchStatus } from '~/types/lighty-events'
 
 const store = useLauncherStore()
 const accountsStore = useAccountsStore()
 const downloadStore = useDownloadStore()
 const launchStore = useLaunchStore()
-const { stopModpack } = useModpacksCommand()
 
 const hasAccount = computed(() => !!accountsStore.activeAccount)
 
@@ -47,6 +44,9 @@ const isInitializing = computed(() =>
 )
 
 const statusText = computed(() => {
+  if (store.cancelling) return 'Annulation en cours...'
+  if (store.launchError) return 'Échec du lancement'
+  if (!store.launching && store.launchMessage) return store.launchMessage
   if (downloadProgress.value) {
     const pct = Math.round(downloadProgress.value.percentage)
     return `${downloadProgress.value.message} (${pct}%)`
@@ -57,7 +57,7 @@ const statusText = computed(() => {
       case LaunchStatus.Downloading: return 'Téléchargement...'
       case LaunchStatus.Launched: return 'Lancement...'
       case LaunchStatus.Running: return 'En cours d\'exécution'
-      case LaunchStatus.Exited: return 'Terminé'
+      case LaunchStatus.Exited: return launchStatus.value.phase || 'Terminé'
       case LaunchStatus.Failed: return 'Échec du lancement'
       default: return ''
     }
@@ -70,18 +70,17 @@ const statusText = computed(() => {
 })
 
 const isBusy = computed(() =>
-  store.launching || !!downloadProgress.value ||
+  store.launching || store.cancelling || !!downloadProgress.value ||
   (!!launchStatus.value && ![LaunchStatus.Exited, LaunchStatus.Failed].includes(launchStatus.value.status))
 )
 
-async function handleStop() {
-  if (!launchStatus.value) return
-  await stopModpack(launchStatus.value.instance_name)
+async function handleStop(): Promise<void> {
+  await store.cancelLaunch()
 }
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="shrink-0 p-4 lg:p-6">
     <div
       class="backdrop-blur-sm rounded-2xl border border-white/5 p-4 flex flex-col gap-3"
       style="background-color: rgba(255, 255, 255, 0.02)"
@@ -112,9 +111,21 @@ async function handleStop() {
           v-if="isRunning"
           class="px-8 py-4 bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-lg text-red-400 flex items-center gap-3 transition-all"
           @click="handleStop"
+          :disabled="store.cancelling"
         >
           <Square :size="20" fill="currentColor" />
-          Arrêter
+          {{ store.cancelling ? 'Arrêt...' : 'Arrêter' }}
+        </button>
+        <button
+          v-else-if="isBusy"
+          type="button"
+          class="shrink-0 px-5 py-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 disabled:cursor-wait flex items-center gap-2 transition-colors"
+          :disabled="store.cancelling"
+          @click="store.cancelLaunch()"
+        >
+          <span v-if="store.cancelling" class="w-4 h-4 border-2 border-amber-300/30 border-t-amber-300 rounded-full animate-spin" />
+          <X v-else :size="18" />
+          {{ store.cancelling ? 'Annulation...' : 'Annuler' }}
         </button>
         <button
           v-else-if="!hasAccount"
@@ -140,6 +151,10 @@ async function handleStop() {
           </template>
         </button>
       </div>
+
+      <p v-if="store.launchError" role="alert" class="text-sm text-red-300 break-words max-h-16 overflow-y-auto">
+        {{ store.launchError }}
+      </p>
 
       <!-- Indeterminate progress bar during initialization -->
       <div v-if="isInitializing" class="w-full">
